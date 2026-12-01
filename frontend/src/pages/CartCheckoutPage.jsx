@@ -5,6 +5,7 @@ import api, { formatZAR } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import DepositCalculator from '../components/DepositCalculator';
+import BudgetPlannerBar from '../components/BudgetPlannerBar';
 
 export default function CartCheckoutPage() {
   const {
@@ -15,7 +16,9 @@ export default function CartCheckoutPage() {
     removeFromCart,
     clearCart,
     subtotal,
-    allCreditEligible
+    allCreditEligible,
+    budgetLimit,
+    remainingBudget
   } = useCart();
   const { user, addresses = [] } = useAuth();
   const navigate = useNavigate();
@@ -46,26 +49,39 @@ export default function CartCheckoutPage() {
 
   if (!items || items.length === 0) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-16 text-center space-y-4">
-        <h2 className="text-2xl font-bold text-slate-900">Your Shopping Cart is Empty</h2>
-        <p className="text-sm text-slate-500">Add laptops, smartphones, or hardware from the catalogue to continue.</p>
-        <Link
-          to="/"
-          className="inline-block bg-[#0B4DA2] hover:bg-[#083a7c] text-white font-bold px-6 py-3 rounded-xl text-sm transition"
-        >
-          Browse Electronics
-        </Link>
+      <div className="max-w-3xl mx-auto px-4 py-16 space-y-6">
+        <BudgetPlannerBar />
+        <div className="text-center py-10 space-y-4">
+          <h2 className="text-2xl font-bold text-slate-900">Your Shopping Cart is Empty</h2>
+          <p className="text-sm text-slate-500">
+            Add laptops, smartphones, or hardware from the catalogue to continue.
+          </p>
+          <Link
+            to="/"
+            className="inline-block bg-[#0B4DA2] hover:bg-[#083a7c] text-white font-bold px-6 py-3 rounded-xl text-sm transition"
+          >
+            Browse Electronics
+          </Link>
+        </div>
       </div>
     );
   }
 
   const deliveryFee = subtotal >= 2500 ? 0 : 150;
   const totalAmount = subtotal + deliveryFee;
+  const isOverBudget = budgetLimit !== null && subtotal > budgetLimit;
 
   const handleCheckout = async (e) => {
     e.preventDefault();
     if (!user) {
       navigate('/login');
+      return;
+    }
+
+    if (isOverBudget) {
+      setError(
+        `Cart subtotal (${formatZAR(subtotal)}) exceeds your budget limit of ${formatZAR(budgetLimit)}. Remove or reduce items first.`
+      );
       return;
     }
 
@@ -139,6 +155,8 @@ export default function CartCheckoutPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
       {/* Cart Items */}
       <div className="lg:col-span-7 space-y-4">
+        <BudgetPlannerBar />
+
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-extrabold text-slate-900">Shopping Cart & Checkout</h1>
           <button
@@ -152,11 +170,15 @@ export default function CartCheckoutPage() {
 
         <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100">
           {items.map((item, index) => {
-            const itemKey = item.key || `${item.product_id || item.id}-${item.product_variant_id || 'base'}-${index}`;
+            const itemKey =
+              item.key || `${item.product_id || item.id}-${item.product_variant_id || 'base'}`;
+            const renderKey = `${itemKey}-${index}`;
             const lineTotal = Number(item.unit_price || 0) * Number(item.quantity || 1);
+            const canAddMore =
+              budgetLimit === null || subtotal + Number(item.unit_price || 0) <= budgetLimit;
 
             return (
-              <div key={itemKey} className="p-4 flex items-center justify-between gap-4">
+              <div key={renderKey} className="p-4 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3.5">
                   <img
                     src={item.image || item.primary_image}
@@ -187,8 +209,18 @@ export default function CartCheckoutPage() {
                     <span className="px-2.5 text-sm font-semibold">{item.quantity}</span>
                     <button
                       type="button"
+                      disabled={!canAddMore}
                       onClick={() => updateQuantity(itemKey, 1)}
-                      className="px-2.5 py-1 text-sm font-bold hover:bg-slate-100"
+                      title={
+                        !canAddMore
+                          ? `Exceeds remaining budget (${formatZAR(remainingBudget)})`
+                          : 'Increase quantity'
+                      }
+                      className={`px-2.5 py-1 text-sm font-bold ${
+                        canAddMore
+                          ? 'hover:bg-slate-100 text-slate-900'
+                          : 'opacity-40 cursor-not-allowed text-slate-400'
+                      }`}
                     >
                       +
                     </button>
@@ -286,6 +318,14 @@ export default function CartCheckoutPage() {
               <span>Total Order Value</span>
               <span>{formatZAR(totalAmount)}</span>
             </div>
+            {budgetLimit !== null && (
+              <div className="flex justify-between text-xs pt-1">
+                <span className="text-slate-500">Budget Cap ({formatZAR(budgetLimit)})</span>
+                <span className={isOverBudget ? 'text-rose-600 font-bold' : 'text-[#0B4DA2] font-bold'}>
+                  {isOverBudget ? 'Over Budget!' : `${formatZAR(remainingBudget)} left`}
+                </span>
+              </div>
+            )}
           </div>
 
           {user && addresses.length > 0 && (
@@ -408,15 +448,19 @@ export default function CartCheckoutPage() {
 
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || isOverBudget}
             className={`w-full py-3.5 rounded-xl font-bold text-white text-sm transition ${
-              purchaseMode === 'CREDIT'
+              isOverBudget
+                ? 'bg-slate-400 cursor-not-allowed'
+                : purchaseMode === 'CREDIT'
                 ? 'bg-[#1D63B8] hover:bg-[#0B4DA2]'
                 : 'bg-[#0B4DA2] hover:bg-[#083a7c]'
             }`}
           >
             {!user
               ? 'Sign In to Complete Checkout'
+              : isOverBudget
+              ? `Over ${formatZAR(budgetLimit)} Budget`
               : submitting
               ? 'Processing...'
               : purchaseMode === 'CREDIT'

@@ -5,6 +5,8 @@ import db, { logAudit } from '../config/db.js';
 import { authenticate } from '../middleware/auth.js';
 
 const router = express.Router();
+const JWT_SECRET = process.env.JWT_SECRET || 'tt_unik_dev_secret_2026';
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
 // POST /api/v1/auth/register
 router.post('/register', (req, res) => {
@@ -22,37 +24,70 @@ router.post('/register', (req, res) => {
   }
 
   try {
-    const existing = db.prepare('SELECT id FROM users WHERE email = ? OR mobile_number = ?').get(email.toLowerCase(), mobile_number);
-    if (existing) {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanMobile = mobile_number.trim();
+    const cleanId = id_number.trim();
+
+    const existingUser = db
+      .prepare('SELECT id FROM users WHERE email = ? OR mobile_number = ?')
+      .get(cleanEmail, cleanMobile);
+    if (existingUser) {
       return res.status(409).json({ message: 'An account with this email or mobile number already exists.' });
     }
 
+    const existingId = db
+      .prepare('SELECT id FROM customers WHERE id_number = ?')
+      .get(cleanId);
+    if (existingId) {
+      return res.status(409).json({ message: 'An account with this ID / Passport number already exists.' });
+    }
+
     const customerRole = db.prepare(`SELECT id FROM roles WHERE slug = 'registered-customer'`).get();
+    if (!customerRole) {
+      return res.status(500).json({ message: 'System role "registered-customer" not seeded in database.' });
+    }
+
     const hashedPassword = bcrypt.hashSync(password, 10);
 
     const userRes = db.prepare(`
       INSERT INTO users (role_id, first_name, surname, email, mobile_number, email_verified_at, password)
       VALUES (?, ?, ?, ?, ?, datetime('now'), ?)
-    `).run(customerRole.id, first_name, surname, email.toLowerCase(), mobile_number, hashedPassword);
+    `).run(customerRole.id, first_name.trim(), surname.trim(), cleanEmail, cleanMobile, hashedPassword);
+
+    const newUserId = Number(userRes.lastInsertRowid);
 
     const custRes = db.prepare(`
       INSERT INTO customers (user_id, id_type, id_number, date_of_birth, popia_consent_given, popia_consent_at)
       VALUES (?, ?, ?, ?, 1, datetime('now'))
-    `).run(userRes.lastInsertRowid, id_type, id_number, date_of_birth || null);
+    `).run(newUserId, id_type, cleanId, date_of_birth || null);
 
     if (street_address && city && province && postal_code) {
       db.prepare(`
         INSERT INTO customer_addresses (customer_id, address_type, street_address, suburb, city, province, postal_code, is_default)
         VALUES (?, 'DELIVERY', ?, ?, ?, ?, ?, 1)
-      `).run(custRes.lastInsertRowid, street_address, suburb || '', city, province, postal_code);
+      `).run(
+        Number(custRes.lastInsertRowid),
+        street_address.trim(),
+        (suburb || city).trim(),
+        city.trim(),
+        province.trim(),
+        postal_code.trim()
+      );
     }
 
-    logAudit({ userId: Number(userRes.lastInsertRowid), action: 'CUSTOMER_REGISTERED', entityType: 'users', entityId: Number(userRes.lastInsertRowid), ip: req.ip });
+    logAudit({
+      userId: newUserId,
+      action: 'CUSTOMER_REGISTERED',
+      entityType: 'users',
+      entityId: newUserId,
+      ip: req.ip
+    });
 
-    const token = jwt.sign({ userId: Number(userRes.lastInsertRowid) }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN });
+    const token = jwt.sign({ userId: newUserId }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
     return res.status(201).json({ message: 'Registration successful.', token });
   } catch (err) {
-    return res.status(500).json({ message: 'Registration failed.', error: err.message });
+    console.error('Register error:', err);
+    return res.status(500).json({ message: `Registration failed: ${err.message}`, error: err.message });
   }
 });
 
@@ -69,7 +104,7 @@ router.post('/login', (req, res) => {
     JOIN roles r ON u.role_id = r.id
     LEFT JOIN customers c ON c.user_id = u.id
     WHERE u.email = ?
-  `).get(email.toLowerCase());
+  `).get(email.trim().toLowerCase());
 
   if (!user || !bcrypt.compareSync(password, user.password)) {
     return res.status(401).json({ message: 'Invalid email or password.' });
@@ -78,7 +113,7 @@ router.post('/login', (req, res) => {
     return res.status(403).json({ message: 'Your account has been deactivated. Contact support.' });
   }
 
-  const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN });
+  const token = jwt.sign({ userId: user.id }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
   logAudit({ userId: user.id, action: 'USER_LOGIN', entityType: 'users', entityId: user.id, ip: req.ip });
 
   const { password: _, ...safeUser } = user;

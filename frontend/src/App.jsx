@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Link } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import Navbar from './components/Navbar';
@@ -9,6 +9,8 @@ import CartCheckoutPage from './pages/CartCheckoutPage';
 import CustomerDashboardPage from './pages/CustomerDashboardPage';
 import TireloPortalPage from './pages/TireloPortalPage';
 import AdminDashboardPage from './pages/AdminDashboardPage';
+import ServicePage from './pages/ServicePage';
+import SupportPage from './pages/SupportPage';
 
 export default function App() {
   return (
@@ -26,6 +28,8 @@ export default function App() {
                 <Route path="/dashboard" element={<CustomerDashboardPage />} />
                 <Route path="/tirelo-portal" element={<TireloPortalPage />} />
                 <Route path="/admin" element={<AdminDashboardPage />} />
+                <Route path="/services/:category" element={<ServicePage />} />
+                <Route path="/support" element={<SupportPage />} />
               </Routes>
             </main>
 
@@ -39,12 +43,37 @@ export default function App() {
                 </div>
                 <div id="services">
                   <h3 className="font-bold text-sm uppercase tracking-wider">IT Services & Solutions</h3>
-                  <ul className="mt-2 space-y-1 text-sky-100">
-                    <li>• Online Hardware & ICT Shop</li>
-                    <li>• Computer & Laptop Repairs</li>
-                    <li>• Custom Website & Software Development</li>
-                    <li>• Enterprise Networking, Cabling & CCTV</li>
-                    <li>• Managed Technical Support</li>
+                  <ul className="mt-2 space-y-1.5 text-sky-100">
+                    <li>
+                      <Link to="/" className="hover:text-amber-300 transition">
+                        • Online Hardware & ICT Shop
+                      </Link>
+                    </li>
+                    <li>
+                      <Link to="/services/computer-repairs" className="hover:text-amber-300 transition">
+                        • Computer & Laptop Repairs
+                      </Link>
+                    </li>
+                    <li>
+                      <Link to="/services/website-development" className="hover:text-amber-300 transition">
+                        • Custom Website & Software Development
+                      </Link>
+                    </li>
+                    <li>
+                      <Link to="/services/networking-cabling" className="hover:text-amber-300 transition">
+                        • Enterprise Networking, Cabling & Fibre
+                      </Link>
+                    </li>
+                    <li>
+                      <Link to="/services/technical-support" className="hover:text-amber-300 transition">
+                        • Managed Technical Support
+                      </Link>
+                    </li>
+                    <li>
+                      <Link to="/support?tab=ticket" className="hover:text-amber-300 transition">
+                        • Tickets, Live Chat & Appointments
+                      </Link>
+                    </li>
                   </ul>
                 </div>
                 <div>

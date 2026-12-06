@@ -1,9 +1,56 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   Ticket, MessageSquare, Calendar, Phone, MapPin,
   Send, CheckCircle2
 } from 'lucide-react';
+
+function getHumanChatReply(userMessage, messageCount) {
+  const msg = userMessage.toLowerCase().trim();
+
+  // Polite closings / thanks
+  if (/^(thanks|thank you|thx|sharp|cool|awesome|great|ok|okay|shot|appreciate)/i.test(msg)) {
+    const thanksReplies = [
+      "You're very welcome! Let me know if there's anything else I can help you with—whether it's a quote, repair, or credit order.",
+      "Anytime! Feel free to reach out here or give us a ring on 015 619 0072 whenever you're ready.",
+      "Pleasure helping you! Have a great rest of your day, and just drop a message here if you need anything else."
+    ];
+    return thanksReplies[messageCount % thanksReplies.length];
+  }
+
+  // Greetings
+  if (/^(hi|hello|hey|morning|afternoon|evening|dumela|sawubona|howzit)/i.test(msg)) {
+    return "Hi there! Welcome to TT UNIK IT SOLUTIONS. What can we help you sort out today—a computer repair, website, networking setup, or buying a device on credit?";
+  }
+
+  // Networking & cabling
+  if (/(network|cabl|fibre|fiber|wifi|wi-fi|server|router)/i.test(msg)) {
+    return "We'd love to help with your networking setup! We handle structured Cat6 cabling, Wi-Fi coverage design, fibre installations, and in-house servers. Are you setting up a home office or a business site? You can also book a site survey under 'Book Appointment' or call our technicians on 015 619 0072.";
+  }
+
+  // Computer repairs
+  if (/(repair|broken|screen|laptop|pc|slow|battery|charg|virus|software|upgrade|ssd|ram)/i.test(msg)) {
+    return "We can definitely take a look at that for you. Our workshop at Tirelo Business Park handles hardware repairs, screen replacements, software cleanups, and SSD/RAM upgrades—many done same-day or within 24–48 hours. Would you like to book a drop-off slot or tell me what device model you have?";
+  }
+
+  // Website development
+  if (/(web|site|ecommerce|e-commerce|shop|app|domain|hosting)/i.test(msg)) {
+    return "We build everything from clean business and personal websites to full e-commerce stores and custom web apps. What kind of site are you planning, and do you have a rough timeline in mind?";
+  }
+
+  // Credit / Tirelo Capital
+  if (/(credit|tirelo|instalment|installment|deposit|month|finance|loan)/i.test(msg)) {
+    return "With Tirelo Capital financing, you can get eligible laptops, desktops, and phones with a deposit from 20% and flexible monthly instalments up to 36 months. You can filter 'Buy on Credit' in the Online Shop or book a quick consultation with our credit desk!";
+  }
+
+  // Location / Contact / Hours
+  if (/(where|location|address|call|number|phone|whatsapp|contact|hours|open)/i.test(msg)) {
+    return "You can find us at Tirelo Business Park, Mabulela Atok (HQ), or reach us directly on 015 619 0072 / 061 486 5651 (calls & WhatsApp).";
+  }
+
+  // General helpful follow-up
+  return "Got it! Tell me a little more about what you need (for example, device type, project details, or preferred date), or if you'd like one of our specialists to call you back, switch to 'Open a Ticket' or 'Book Appointment' right above.";
+}
 
 export default function SupportPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -26,18 +73,20 @@ export default function SupportPage() {
     contact: '',
     serviceArea: 'Computer Repairs',
     date: '',
-    timeSlot: '09:00 - 11:00',
+    timeSlot: '10:30 - 12:30',
     notes: '',
   });
   const [apptBooked, setApptBooked] = useState(null);
 
   const [chatInput, setChatInput] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
   const [messages, setMessages] = useState([
     {
       from: 'agent',
       text: 'Hello! Welcome to TT UNIK IT SOLUTIONS support. How can we help with repairs, websites, networking, or credit orders today?',
     },
   ]);
+  const chatBottomRef = useRef(null);
 
   useEffect(() => {
     const t = searchParams.get('tab');
@@ -45,6 +94,10 @@ export default function SupportPage() {
       setActiveTab(t);
     }
   }, [searchParams]);
+
+  useEffect(() => {
+    chatBottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, isTyping]);
 
   const switchTab = (tab) => {
     setActiveTab(tab);
@@ -67,15 +120,17 @@ export default function SupportPage() {
     e.preventDefault();
     const trimmed = chatInput.trim();
     if (!trimmed) return;
-    setMessages((prev) => [
-      ...prev,
-      { from: 'user', text: trimmed },
-      {
-        from: 'agent',
-        text: 'Thanks for your message! Our desk at Tirelo Business Park (Tel: 015 619 0072 | 061 486 5651) has received it—you can also open a ticket or book an appointment slot right here.',
-      },
-    ]);
+
+    const nextCount = messages.length;
+    setMessages((prev) => [...prev, { from: 'user', text: trimmed }]);
     setChatInput('');
+    setIsTyping(true);
+
+    setTimeout(() => {
+      const reply = getHumanChatReply(trimmed, nextCount);
+      setMessages((prev) => [...prev, { from: 'agent', text: reply }]);
+      setIsTyping(false);
+    }, 450);
   };
 
   return (
@@ -86,7 +141,7 @@ export default function SupportPage() {
           <div>
             <h1 className="text-3xl font-black tracking-tight">Contacts & Support Desk</h1>
             <p className="mt-2 text-sm text-slate-100">
-              Open a support ticket, start a live chat, or schedule an appointment with TT UNIK IT SOLUTIONS.
+              Open a support ticket, chat with our team, or schedule an appointment with TT UNIK IT SOLUTIONS.
             </p>
           </div>
           <div className="bg-white/10 rounded-xl p-4 text-xs space-y-1.5">
@@ -249,16 +304,24 @@ export default function SupportPage() {
                   className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}
                 >
                   <div
-                    className={`max-w-md rounded-2xl px-4 py-2.5 text-xs sm:text-sm ${
+                    className={`max-w-md rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed ${
                       m.from === 'user'
                         ? 'bg-[#0B4DA2] text-white'
-                        : 'bg-white border border-slate-200 text-slate-800'
+                        : 'bg-white border border-slate-200 text-slate-800 shadow-xs'
                     }`}
                   >
                     {m.text}
                   </div>
                 </div>
               ))}
+              {isTyping && (
+                <div className="flex justify-start">
+                  <div className="rounded-2xl px-4 py-2.5 text-xs bg-white border border-slate-200 text-slate-500 italic">
+                    TT UNIK Support is typing...
+                  </div>
+                </div>
+              )}
+              <div ref={chatBottomRef} />
             </div>
 
             <form onSubmit={handleChatSend} className="p-4 bg-white border-t border-slate-200 flex gap-2">
